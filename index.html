@@ -156,8 +156,8 @@ var CONFIG = {
   ], // liste de secours si la détection automatique échoue
   dureePhoto: 45,            // secondes d'affichage par photo
 
-  nuitDebut: 23,             // heure où l'écran s'assombrit
-  nuitFin: 7,                // heure où il redevient normal
+  nuitDebut: 0,              // mode nuit désactivé (même heure de début et de fin)
+  nuitFin: 0,                // pour le réactiver, par exemple : nuitDebut 23 et nuitFin 7
   reveilMinutes: 2,          // la nuit, un toucher rallume l'écran pendant X minutes
 
   // deuxième ville affichée sous la date (mettre null pour la masquer)
@@ -185,7 +185,7 @@ var CONFIG = {
 (function () {
   "use strict";
 
-  var VERSION = "7"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+  var VERSION = "8"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
 
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
