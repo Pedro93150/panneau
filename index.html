@@ -86,6 +86,25 @@
   .jour .min { opacity: 0.6; margin-left: 4px; }
   .jour .pluie { font-size: 13px; opacity: 0.75; margin-top: 2px; height: 16px; }
 
+  #trafic {
+    position: absolute; top: 64px; right: 44px; width: 300px; display: none;
+    background: rgba(0,0,0,0.45); border-radius: 14px; overflow: hidden;
+  }
+  #carte { position: relative; width: 300px; height: 170px; overflow: hidden; background: #1b2333; }
+  #carte img { position: absolute; width: 256px; height: 256px; }
+  #carte .point {
+    position: absolute; left: 150px; top: 85px; width: 8px; height: 8px; margin: -6px 0 0 -6px;
+    border-radius: 6px; background: #fff; border: 2px solid #2a7fff;
+  }
+  #trajets { padding: 6px 12px 10px 12px; font-size: 17px; }
+  .trajet {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between; margin-top: 5px;
+  }
+  .trajet .duree { font-weight: 500; }
+  .trajet .retard { font-weight: 300; font-size: 15px; }
+  .vert { color: #8ee69a; } .orange { color: #ffc46b; } .rouge { color: #ff8f80; }
+
   #nuit {
     position: absolute; top: 0; left: 0; right: 0; bottom: 0;
     background: #000; opacity: 0; pointer-events: none;
@@ -128,6 +147,11 @@
       <div id="air" class="ligne"></div>
       <div id="previsions"></div>
     </div>
+  </div>
+
+  <div id="trafic">
+    <div id="carte"></div>
+    <div id="trajets"></div>
   </div>
 
   <div id="nuit"></div>
@@ -179,6 +203,20 @@ var CONFIG = {
     // { jours: ["samedi"], texte: "Changement d'eau de l'aquarium" }
   ],
 
+  // circulation (TomTom). La clé n'est PAS écrite ici : elle est ajoutée à l'adresse
+  // du panneau sur l'iPad (…/panneau/?cle=XXXX), pour ne pas être publique.
+  circulation: {
+    depart: { latitude: 48.938, longitude: 2.462 }, // centre du Blanc-Mesnil
+    zoom: 11,
+    destinations: [
+      { nom: "Roissy-CDG", latitude: 49.0097, longitude: 2.5479 },
+      { nom: "Orly", latitude: 48.7286, longitude: 2.3597 },
+      { nom: "Gare de Lyon", latitude: 48.8443, longitude: 2.3743 }
+    ],
+    trajetsToutesLesMinutes: 15,
+    carteToutesLesMinutes: 10
+  },
+
   meteoToutesLesMinutes: 15, // fréquence de mise à jour de la météo
   rechargerToutesLesHeures: 6 // rechargement complet (évite que le vieil iPad sature)
 };
@@ -187,7 +225,7 @@ var CONFIG = {
 (function () {
   "use strict";
 
-  var VERSION = "9"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+  var VERSION = "10"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
 
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
@@ -498,6 +536,108 @@ var CONFIG = {
     $("infos").innerHTML = html;
   }
 
+  /* ---------- Circulation (TomTom) ---------- */
+  function lireCle() {
+    var m = window.location.search.match(/[?&]cle=([A-Za-z0-9]+)/);
+    if (m) { ecrireCache("panneau_cle", m[1]); return m[1]; }
+    return lireCache("panneau_cle") || "";
+  }
+  var CLE = lireCle();
+  function suffixeCle() {
+    var m = window.location.search.match(/[?&]cle=([A-Za-z0-9]+)/);
+    return m ? "&cle=" + m[1] : "";
+  }
+
+  var tuilesTrafic = [], resultatsTrajets = [];
+
+  function initCarte() {
+    var c = CONFIG.circulation;
+    if (!CLE || !c) { return; }
+    $("trafic").style.display = "block";
+    var z = c.zoom, W = 300, H = 170, n = Math.pow(2, z) * 256;
+    var lat = c.depart.latitude * Math.PI / 180;
+    var cx = (c.depart.longitude + 180) / 360 * n;
+    var cy = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
+    var gauche = cx - W / 2, haut = cy - H / 2;
+    var carte = $("carte"), tx, ty;
+    for (ty = Math.floor(haut / 256); ty <= Math.floor((haut + H - 1) / 256); ty++) {
+      for (tx = Math.floor(gauche / 256); tx <= Math.floor((gauche + W - 1) / 256); tx++) {
+        var l = Math.round(tx * 256 - gauche) + "px", t = Math.round(ty * 256 - haut) + "px";
+        var fond = document.createElement("img");
+        fond.style.left = l; fond.style.top = t;
+        fond.src = "https://api.tomtom.com/maps/orbis/display/raster/tile/" + z + "/" + tx + "/" + ty +
+                   "?apiVersion=2&style=street-dark&tileSize=256&key=" + CLE;
+        carte.appendChild(fond);
+        var flux = document.createElement("img");
+        flux.style.left = l; flux.style.top = t;
+        flux.setAttribute("data-base", "https://api.tomtom.com/maps/orbis/traffic/flow/raster/tile/" + z + "/" + tx + "/" + ty +
+                          "?apiVersion=2&style=dark&tileSize=256&key=" + CLE);
+        carte.appendChild(flux);
+        tuilesTrafic.push(flux);
+      }
+    }
+    var point = document.createElement("div");
+    point.className = "point";
+    carte.appendChild(point);
+    majCarte();
+  }
+
+  function majCarte() {
+    var marque = Math.floor(maintenant() / 60000); // change chaque minute : force le rechargement
+    for (var i = 0; i < tuilesTrafic.length; i++) {
+      tuilesTrafic[i].src = tuilesTrafic[i].getAttribute("data-base") + "&t=" + marque;
+    }
+  }
+
+  function chargerTrajets() {
+    var c = CONFIG.circulation;
+    if (!CLE || !c) { return; }
+    var h = new Date().getHours();
+    if (h < 6 && resultatsTrajets.length) { return; } // économise les requêtes la nuit
+    for (var i = 0; i < c.destinations.length; i++) { calculerTrajet(i); }
+  }
+
+  function calculerTrajet(i) {
+    var c = CONFIG.circulation, d = c.destinations[i];
+    var points = c.depart.latitude + "," + c.depart.longitude + ":" + d.latitude + "," + d.longitude;
+    var orbis = "https://api.tomtom.com/maps/orbis/routing/calculateRoute/" + points +
+                "/json?apiVersion=2&traffic=live&travelMode=car&key=" + CLE;
+    var classique = "https://api.tomtom.com/routing/1/calculateRoute/" + points +
+                    "/json?traffic=true&travelMode=car&key=" + CLE;
+    getJSON(orbis, function (r) { noterTrajet(i, r); }, function () {
+      getJSON(classique, function (r) { noterTrajet(i, r); }, function () {
+        if (!resultatsTrajets[i]) { resultatsTrajets[i] = { erreur: true }; majTrajets(); }
+      });
+    });
+  }
+
+  function noterTrajet(i, r) {
+    try {
+      var s = r.routes[0].summary;
+      var retard = s.trafficDelayInSeconds || s.trafficDelayDurationInSeconds || 0;
+      resultatsTrajets[i] = { minutes: Math.round(s.travelTimeInSeconds / 60), retard: Math.round(retard / 60) };
+    } catch (e) {
+      resultatsTrajets[i] = { erreur: true };
+    }
+    majTrajets();
+  }
+
+  function majTrajets() {
+    var d = CONFIG.circulation.destinations, html = "";
+    for (var i = 0; i < d.length; i++) {
+      var r = resultatsTrajets[i], valeur;
+      if (!r) { valeur = '<span class="duree">…</span>'; }
+      else if (r.erreur) { valeur = '<span class="duree">indisponible</span>'; }
+      else {
+        var classe = r.retard >= 10 ? "rouge" : r.retard >= 3 ? "orange" : "vert";
+        valeur = '<span class="duree ' + classe + '">' + r.minutes + " min" +
+                 (r.retard >= 1 ? ' <span class="retard">(+' + r.retard + ")</span>" : "") + "</span>";
+      }
+      html += '<div class="trajet"><span>🚗 ' + echapper(d[i].nom) + "</span>" + valeur + "</div>";
+    }
+    $("trajets").innerHTML = html;
+  }
+
   /* ---------- Deuxième ville : heure et météo ---------- */
   var ville2 = null;
 
@@ -613,7 +753,7 @@ var CONFIG = {
       if (x.readyState !== 4 || x.status !== 200) { return; }
       var m = x.responseText.match(new RegExp("var VERSION = \"([0-9]+)\""));
       if (m && m[1] !== VERSION && window.location.search.indexOf("v=" + m[1]) === -1) {
-        window.location.replace(window.location.pathname + "?v=" + m[1]);
+        window.location.replace(window.location.pathname + "?v=" + m[1] + suffixeCle());
       }
     };
     x.send();
@@ -627,6 +767,13 @@ var CONFIG = {
   setInterval(chargerAir, 60 * 60000);
   chargerVille2();
   setInterval(chargerVille2, 30 * 60000);
+  if (CLE) {
+    initCarte();
+    majTrajets();
+    chargerTrajets();
+    setInterval(majCarte, CONFIG.circulation.carteToutesLesMinutes * 60000);
+    setInterval(chargerTrajets, CONFIG.circulation.trajetsToutesLesMinutes * 60000);
+  }
   majHorloge();
   setInterval(majHorloge, 1000);
   chargerListePhotos(function (liste) {
