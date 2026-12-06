@@ -62,6 +62,8 @@
   #temp { font-size: 104px; font-weight: 200; line-height: 1; }
   #desc { font-size: 26px; font-weight: 300; margin-top: 2px; }
   #details { font-size: 17px; opacity: 0.8; margin-top: 6px; }
+  .ligne { font-size: 18px; opacity: 0.92; margin-top: 7px; }
+  #ailleurs { font-size: 24px; font-weight: 300; margin-top: 14px; opacity: 0.92; }
   #previsions {
     display: -webkit-flex; display: flex;
     -webkit-justify-content: flex-end; justify-content: flex-end;
@@ -109,11 +111,14 @@
     <div>
       <div id="horloge">--:--</div>
       <div id="date"></div>
+      <div id="ailleurs"></div>
     </div>
     <div id="meteo">
       <div id="actuel"><span id="icone"></span><span id="temp"></span></div>
       <div id="desc">Chargement de la météo…</div>
       <div id="details"></div>
+      <div id="pluie" class="ligne"></div>
+      <div id="air" class="ligne"></div>
       <div id="previsions"></div>
     </div>
   </div>
@@ -136,6 +141,11 @@ var CONFIG = {
   nuitDebut: 23,             // heure où l'écran s'assombrit
   nuitFin: 7,                // heure où il redevient normal
   reveilMinutes: 2,          // la nuit, un toucher rallume l'écran pendant X minutes
+
+  // deuxième ville affichée sous la date (mettre null pour la masquer)
+  deuxiemeVille: { nom: "Coruche", drapeau: "🇵🇹", latitude: 40.7936, longitude: -7.5575 },
+
+  seuilPluie: 0.1,           // mm par quart d'heure à partir duquel on parle de pluie
 
   meteoToutesLesMinutes: 15, // fréquence de mise à jour de la météo
   rechargerToutesLesHeures: 6 // rechargement complet (évite que le vieil iPad sature)
@@ -189,6 +199,8 @@ var CONFIG = {
     var j = JOURS[d.getDay()];
     var jour = d.getDate() === 1 ? "1er" : String(d.getDate());
     $("date").textContent = j.charAt(0).toUpperCase() + j.slice(1) + " " + jour + " " + MOIS[d.getMonth()];
+    majPluie();
+    majVille2();
   }
 
   /* ---------- Mode nuit ---------- */
@@ -265,6 +277,7 @@ var CONFIG = {
       var url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
         "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day" +
         "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max" +
+        "&minutely_15=precipitation&forecast_minutely_15=8&past_minutely_15=1" +
         "&timezone=auto&forecast_days=5";
       getJSON(url, function (d) {
         try { afficherMeteo(d); planifierMeteo(CONFIG.meteoToutesLesMinutes * 60000); }
@@ -300,6 +313,105 @@ var CONFIG = {
               '</div>';
     }
     $("previsions").innerHTML = html;
+
+    donneesPluie = d.minutely_15 || null;
+    majPluie();
+  }
+
+  /* ---------- Pluie dans l'heure (données par quart d'heure) ---------- */
+  var donneesPluie = null;
+
+  function isoVersMs(s) {
+    // "2026-12-06T17:15" en heure locale
+    return new Date(parseInt(s.slice(0, 4), 10), parseInt(s.slice(5, 7), 10) - 1, parseInt(s.slice(8, 10), 10),
+                    parseInt(s.slice(11, 13), 10), parseInt(s.slice(14, 16), 10)).getTime();
+  }
+  function hhmm(ms) { var d = new Date(ms); return pad2(d.getHours()) + ":" + pad2(d.getMinutes()); }
+
+  function majPluie() {
+    var el = $("pluie");
+    if (!donneesPluie || !donneesPluie.time || !donneesPluie.precipitation) { el.textContent = ""; return; }
+    var now = maintenant(), creneaux = [], i;
+    for (i = 0; i < donneesPluie.time.length; i++) {
+      var fin = isoVersMs(donneesPluie.time[i]); // valeur = pluie des 15 minutes précédentes
+      if (fin > now) { creneaux.push({ debut: fin - 900000, mm: donneesPluie.precipitation[i] || 0 }); }
+    }
+    if (!creneaux.length) { el.textContent = ""; return; }
+    var seuil = CONFIG.seuilPluie;
+
+    if (creneaux[0].mm >= seuil) {
+      for (i = 1; i < creneaux.length; i++) {
+        if (creneaux[i].mm < seuil) { el.textContent = "🌧️ Il pleut, fin prévue vers " + hhmm(creneaux[i].debut); return; }
+      }
+      el.textContent = "🌧️ Il pleut, pour encore un moment";
+      return;
+    }
+    for (i = 1; i < creneaux.length && creneaux[i].debut < now + 3600000; i++) {
+      if (creneaux[i].mm >= seuil) {
+        var forte = creneaux[i].mm >= 1;
+        el.textContent = "☔ " + (forte ? "Forte pluie" : "Pluie") + " prévue vers " + hhmm(creneaux[i].debut);
+        return;
+      }
+    }
+    el.textContent = "🌂 Pas de pluie dans l'heure";
+  }
+
+  /* ---------- Qualité de l'air et pollens ---------- */
+  var POLLENS = { alder_pollen: "aulne", birch_pollen: "bouleau", grass_pollen: "graminées",
+                  mugwort_pollen: "armoise", olive_pollen: "olivier", ragweed_pollen: "ambroisie" };
+
+  function chargerAir() {
+    var url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude=" + CONFIG.latitude +
+      "&longitude=" + CONFIG.longitude +
+      "&current=european_aqi,alder_pollen,birch_pollen,grass_pollen,mugwort_pollen,olive_pollen,ragweed_pollen&timezone=auto";
+    getJSON(url, function (d) {
+      try { afficherAir(d.current); } catch (e) {}
+    }, function () {});
+  }
+
+  function afficherAir(c) {
+    var texte = "";
+    var aqi = c.european_aqi;
+    if (aqi !== null && aqi !== undefined) {
+      var qualite = aqi <= 20 ? "bon" : aqi <= 40 ? "correct" : aqi <= 60 ? "moyen" :
+                    aqi <= 80 ? "médiocre" : aqi <= 100 ? "très mauvais" : "extrêmement mauvais";
+      texte = "🍃 Air " + qualite + " (" + Math.round(aqi) + ")";
+    }
+    var max = -1, nom = "", cle;
+    for (cle in POLLENS) {
+      if (POLLENS.hasOwnProperty(cle) && typeof c[cle] === "number" && c[cle] > max) { max = c[cle]; nom = POLLENS[cle]; }
+    }
+    if (max >= 0) {
+      var niveau = max < 1 ? "aucun" : max < 10 ? "faibles" : max < 50 ? "modérés" : "élevés";
+      texte += (texte ? "  ·  " : "") + "🌼 Pollens " + niveau + (max >= 1 ? " (" + nom + ")" : "");
+    }
+    $("air").textContent = texte;
+  }
+
+  /* ---------- Deuxième ville : heure et météo ---------- */
+  var ville2 = null;
+
+  function chargerVille2() {
+    var v = CONFIG.deuxiemeVille;
+    if (!v) { return; }
+    var url = "https://api.open-meteo.com/v1/forecast?latitude=" + v.latitude + "&longitude=" + v.longitude +
+      "&current=temperature_2m,weather_code,is_day&timezone=auto";
+    getJSON(url, function (d) {
+      try {
+        ville2 = { decalage: d.utc_offset_seconds, temp: d.current.temperature_2m,
+                   code: d.current.weather_code, jour: d.current.is_day };
+        majVille2();
+      } catch (e) {}
+    }, function () {});
+  }
+
+  function majVille2() {
+    var v = CONFIG.deuxiemeVille;
+    if (!v || !ville2) { return; }
+    var t = new Date(maintenant() + ville2.decalage * 1000); // heure locale là-bas, lue en UTC
+    $("ailleurs").textContent = (v.drapeau ? v.drapeau + " " : "") + v.nom + "  " +
+      pad2(t.getUTCHours()) + ":" + pad2(t.getUTCMinutes()) + "  ·  " +
+      infoCode(ville2.code, ville2.jour)[1] + " " + Math.round(ville2.temp) + "°";
   }
 
   /* ---------- Photos ---------- */
@@ -382,9 +494,13 @@ var CONFIG = {
   }
 
   /* ---------- Démarrage ---------- */
+  chargerMeteo();
+  chargerAir();
+  setInterval(chargerAir, 60 * 60000);
+  chargerVille2();
+  setInterval(chargerVille2, 30 * 60000);
   majHorloge();
   setInterval(majHorloge, 1000);
-  chargerMeteo();
   chargerListePhotos(function (liste) {
     photos = melanger(liste);
     if (photos.length) {
