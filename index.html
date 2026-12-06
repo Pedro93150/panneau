@@ -155,6 +155,8 @@ var CONFIG = {
 (function () {
   "use strict";
 
+  var VERSION = "5"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
   var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
@@ -492,6 +494,24 @@ var CONFIG = {
     };
     x.send();
   }
+
+  /* ---------- Mise à jour automatique ----------
+     L'icône de l'écran d'accueil garde parfois une ancienne copie de la page.
+     On relit régulièrement la version en ligne et on recharge si elle a changé. */
+  function verifierMiseAJour() {
+    var x = new XMLHttpRequest();
+    x.open("GET", window.location.pathname + "?verif=" + maintenant(), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4 || x.status !== 200) { return; }
+      var m = x.responseText.match(new RegExp("var VERSION = \"([0-9]+)\""));
+      if (m && m[1] !== VERSION && window.location.search.indexOf("v=" + m[1]) === -1) {
+        window.location.replace(window.location.pathname + "?v=" + m[1]);
+      }
+    };
+    x.send();
+  }
+  setTimeout(verifierMiseAJour, 10000);
+  setInterval(verifierMiseAJour, 10 * 60000);
 
   /* ---------- Démarrage ---------- */
   chargerMeteo();
