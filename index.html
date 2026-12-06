@@ -130,7 +130,7 @@ var CONFIG = {
   longitude: 2.462,
 
   dossierPhotos: "photos",   // dossier contenant tes photos
-  photos: [],                // optionnel : liste manuelle, ex. ["photos/plage.jpg", "photos/chat.jpg"]
+  photos: ["photos/porto-bulle.jpg"], // liste de secours si la détection automatique échoue
   dureePhoto: 45,            // secondes d'affichage par photo
 
   nuitDebut: 23,             // heure où l'écran s'assombrit
@@ -256,7 +256,7 @@ var CONFIG = {
     minuteurMeteo = setTimeout(chargerMeteo, delaiMs);
   }
   function erreurMeteo(message) {
-    if (!$("temp").textContent) { $("desc").textContent = message || "Météo indisponible"; }
+    if (!$("temp").textContent) { $("desc").textContent = message || "Météo indisponible (connexion sécurisée refusée)"; }
     planifierMeteo(2 * 60000); // nouvel essai dans 2 minutes
   }
   function chargerMeteo() {
@@ -325,10 +325,16 @@ var CONFIG = {
     return { user: m[1], repo: depot || (m[1] + ".github.io") };
   }
 
+  // Liste de secours : la dernière liste obtenue, sinon celle écrite dans CONFIG.photos.
+  function listeDeSecours() {
+    var cache = lireCache("panneau_photos");
+    if (cache && cache.length) { return cache; }
+    return (CONFIG.photos || []).slice();
+  }
+
   function chargerListePhotos(cb) {
-    if (CONFIG.photos && CONFIG.photos.length) { cb(CONFIG.photos.slice()); return; }
     var gh = detecterGitHub();
-    if (!gh) { cb([]); return; }
+    if (!gh) { cb(listeDeSecours()); return; }
     getJSON("https://api.github.com/repos/" + gh.user + "/" + gh.repo + "/contents/" + CONFIG.dossierPhotos,
       function (liste) {
         var res = [];
@@ -337,9 +343,10 @@ var CONFIG = {
             res.push(CONFIG.dossierPhotos + "/" + encodeURIComponent(liste[i].name));
           }
         }
-        cb(res);
+        if (res.length) { ecrireCache("panneau_photos", res); cb(res); }
+        else { cb(listeDeSecours()); }
       },
-      function () { cb([]); });
+      function () { cb(listeDeSecours()); });
   }
 
   function photoSuivante(forcer) {
