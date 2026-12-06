@@ -140,7 +140,20 @@ var CONFIG = {
   longitude: 2.462,
 
   dossierPhotos: "photos",   // dossier contenant tes photos
-  photos: ["photos/porto-bulle.jpg", "photos/riviere.jpg"], // liste de secours si la détection automatique échoue
+  photos: [
+    "photos/porto-bulle.jpg",
+    "photos/riviere.jpg",
+    "photos/thailande-plage.jpg",
+    "photos/thailande-bateaux.jpg",
+    "photos/fresque-musique.jpg",
+    "photos/toronto-nuit.jpg",
+    "photos/toronto-vue-aerienne.jpg",
+    "photos/toronto-coucher-soleil.jpg",
+    "photos/match-basket.jpg",
+    "photos/chateau-hiroshima.jpg",
+    "photos/kyoto-temple.jpg",
+    "photos/kyoto-pavillon-or.jpg"
+  ], // liste de secours si la détection automatique échoue
   dureePhoto: 45,            // secondes d'affichage par photo
 
   nuitDebut: 23,             // heure où l'écran s'assombrit
@@ -154,7 +167,7 @@ var CONFIG = {
 
   // comptes à rebours (date au format année-mois-jour), les 3 plus proches s'affichent
   comptesARebours: [
-    // { texte: "Vacances au Portugal", date: "2027-07-14" }
+    { texte: "Vacances au ski", date: "2026-12-26" }
   ],
   joursFeries: true,         // affiche le prochain jour férié (mettre false pour le masquer)
 
@@ -172,7 +185,7 @@ var CONFIG = {
 (function () {
   "use strict";
 
-  var VERSION = "6"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+  var VERSION = "7"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
 
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
