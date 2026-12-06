@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Panneau">
+<title>Panneau</title>
+<style>
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    background: #0b1320;
+    background: -webkit-linear-gradient(-45deg, #1d2b4a, #0b1320);
+    background: linear-gradient(135deg, #1d2b4a, #0b1320);
+    color: #fff;
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-tap-highlight-color: rgba(0,0,0,0);
+    -webkit-text-size-adjust: 100%;
+  }
+  .fond {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background-size: cover; background-position: center; background-repeat: no-repeat;
+    opacity: 0;
+    -webkit-transition: opacity 2s ease; transition: opacity 2s ease;
+  }
+  .fond.visible { opacity: 1; }
+  #voile {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: -webkit-linear-gradient(top, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.78) 100%);
+    background: linear-gradient(to bottom, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 40%, rgba(0,0,0,0.78) 100%);
+  }
+  .ombre { text-shadow: 0 2px 14px rgba(0,0,0,0.55); }
+
+  #haut {
+    position: absolute; top: 0; left: 0; right: 0;
+    padding: 26px 44px;
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    font-size: 20px; font-weight: 300; opacity: 0.9;
+  }
+  #haut .sep { opacity: 0.5; margin: 0 8px; }
+  #maj { font-size: 15px; opacity: 0.6; margin-left: 14px; }
+
+  #bas {
+    position: absolute; left: 0; right: 0; bottom: 0;
+    padding: 0 44px 40px 44px;
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    -webkit-align-items: flex-end; align-items: flex-end;
+  }
+  #horloge {
+    font-size: 168px; font-weight: 200; line-height: 0.9;
+    letter-spacing: -5px; margin-left: -6px;
+  }
+  #date { font-size: 32px; font-weight: 300; margin-top: 14px; }
+
+  #meteo { text-align: right; }
+  #actuel { white-space: nowrap; }
+  #icone { font-size: 62px; vertical-align: 18px; margin-right: 10px; }
+  #temp { font-size: 104px; font-weight: 200; line-height: 1; }
+  #desc { font-size: 26px; font-weight: 300; margin-top: 2px; }
+  #details { font-size: 17px; opacity: 0.8; margin-top: 6px; }
+  #previsions {
+    display: -webkit-flex; display: flex;
+    -webkit-justify-content: flex-end; justify-content: flex-end;
+    margin-top: 22px;
+  }
+  .jour {
+    width: 86px; text-align: center; padding: 10px 0 8px 0; margin-left: 10px;
+    background: rgba(255,255,255,0.10); border-radius: 14px;
+  }
+  .jour .nom { font-size: 17px; opacity: 0.85; }
+  .jour .ic { font-size: 32px; margin: 4px 0; }
+  .jour .t { font-size: 18px; }
+  .jour .min { opacity: 0.6; margin-left: 4px; }
+  .jour .pluie { font-size: 13px; opacity: 0.75; margin-top: 2px; height: 16px; }
+
+  #nuit {
+    position: absolute; top: 0; left: 0; right: 0; bottom: 0;
+    background: #000; opacity: 0; pointer-events: none;
+    -webkit-transition: opacity 3s ease; transition: opacity 3s ease;
+  }
+  #nuit.actif { opacity: 0.82; }
+
+  @media (orientation: portrait) {
+    #bas {
+      -webkit-flex-direction: column; flex-direction: column;
+      -webkit-align-items: flex-start; align-items: flex-start;
+    }
+    #meteo { text-align: left; margin-top: 34px; }
+    #previsions { -webkit-justify-content: flex-start; justify-content: flex-start; }
+    .jour { margin-left: 0; margin-right: 10px; }
+  }
+</style>
+</head>
+<body>
+  <div id="fond0" class="fond"></div>
+  <div id="fond1" class="fond"></div>
+  <div id="voile"></div>
+
+  <div id="haut" class="ombre">
+    <div id="lieu"></div>
+    <div><span id="soleil"></span><span id="maj"></span></div>
+  </div>
+
+  <div id="bas" class="ombre">
+    <div>
+      <div id="horloge">--:--</div>
+      <div id="date"></div>
+    </div>
+    <div id="meteo">
+      <div id="actuel"><span id="icone"></span><span id="temp"></span></div>
+      <div id="desc">Chargement de la météo…</div>
+      <div id="details"></div>
+      <div id="previsions"></div>
+    </div>
+  </div>
+
+  <div id="nuit"></div>
+
+<script>
+/* =========================================================
+   RÉGLAGES — tu peux modifier uniquement cette partie
+   ========================================================= */
+var CONFIG = {
+  ville: "Le Blanc-Mesnil",  // nom de ta ville (affiché en haut à gauche)
+  latitude: 48.938,          // coordonnées utilisées pour la météo
+  longitude: 2.462,
+
+  dossierPhotos: "photos",   // dossier contenant tes photos
+  photos: [],                // optionnel : liste manuelle, ex. ["photos/plage.jpg", "photos/chat.jpg"]
+  dureePhoto: 45,            // secondes d'affichage par photo
+
+  nuitDebut: 23,             // heure où l'écran s'assombrit
+  nuitFin: 7,                // heure où il redevient normal
+  reveilMinutes: 2,          // la nuit, un toucher rallume l'écran pendant X minutes
+
+  meteoToutesLesMinutes: 15, // fréquence de mise à jour de la météo
+  rechargerToutesLesHeures: 6 // rechargement complet (évite que le vieil iPad sature)
+};
+/* ========================================================= */
+
+(function () {
+  "use strict";
+
+  var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+  var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
+  var MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+              "août", "septembre", "octobre", "novembre", "décembre"];
+
+  function $(id) { return document.getElementById(id); }
+  function pad2(n) { return (n < 10 ? "0" : "") + n; }
+  function maintenant() { return new Date().getTime(); }
+
+  function lireCache(cle) {
+    try { var v = window.localStorage.getItem(cle); return v ? JSON.parse(v) : null; }
+    catch (e) { return null; }
+  }
+  function ecrireCache(cle, valeur) {
+    try { window.localStorage.setItem(cle, JSON.stringify(valeur)); } catch (e) { /* mode privé : on ignore */ }
+  }
+
+  function getJSON(url, ok, ko) {
+    var x = new XMLHttpRequest();
+    x.open("GET", url, true);
+    try { x.timeout = 20000; } catch (e) {}
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) { return; }
+      if (x.status >= 200 && x.status < 300) {
+        var donnees;
+        try { donnees = JSON.parse(x.responseText); } catch (e) { if (ko) { ko(); } return; }
+        ok(donnees);
+      } else if (ko) { ko(); }
+    };
+    x.send();
+  }
+
+  /* ---------- Horloge et date ---------- */
+  var derniereMinute = -1;
+  function majHorloge() {
+    var d = new Date();
+    majNuit(d);
+    var m = d.getHours() * 60 + d.getMinutes();
+    if (m === derniereMinute) { return; }
+    derniereMinute = m;
+    $("horloge").textContent = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    var j = JOURS[d.getDay()];
+    var jour = d.getDate() === 1 ? "1er" : String(d.getDate());
+    $("date").textContent = j.charAt(0).toUpperCase() + j.slice(1) + " " + jour + " " + MOIS[d.getMonth()];
+  }
+
+  /* ---------- Mode nuit ---------- */
+  var reveilJusqua = 0;
+  function estNuit(h) {
+    var a = CONFIG.nuitDebut, b = CONFIG.nuitFin;
+    if (a === b) { return false; }
+    return a > b ? (h >= a || h < b) : (h >= a && h < b);
+  }
+  function enPauseNuit() { return estNuit(new Date().getHours()) && maintenant() > reveilJusqua; }
+  function majNuit(d) {
+    var actif = estNuit(d.getHours()) && maintenant() > reveilJusqua;
+    var classe = actif ? "actif" : "";
+    if ($("nuit").className !== classe) { $("nuit").className = classe; }
+  }
+  function reveiller() {
+    reveilJusqua = maintenant() + CONFIG.reveilMinutes * 60000;
+    majNuit(new Date());
+  }
+  document.addEventListener("touchstart", reveiller, false);
+  document.addEventListener("click", reveiller, false);
+
+  /* ---------- Météo (Open-Meteo, gratuit, sans clé) ---------- */
+  var CODES = {
+    0: ["Ciel dégagé", "☀️"], 1: ["Plutôt dégagé", "🌤️"], 2: ["Partiellement nuageux", "⛅"],
+    3: ["Couvert", "☁️"], 45: ["Brouillard", "🌫️"], 48: ["Brouillard givrant", "🌫️"],
+    51: ["Bruine légère", "🌦️"], 53: ["Bruine", "🌦️"], 55: ["Bruine dense", "🌧️"],
+    56: ["Bruine verglaçante", "🌧️"], 57: ["Bruine verglaçante", "🌧️"],
+    61: ["Pluie faible", "🌦️"], 63: ["Pluie", "🌧️"], 65: ["Forte pluie", "🌧️"],
+    66: ["Pluie verglaçante", "🌧️"], 67: ["Pluie verglaçante", "🌧️"],
+    71: ["Neige faible", "🌨️"], 73: ["Neige", "🌨️"], 75: ["Forte neige", "❄️"], 77: ["Grésil", "🌨️"],
+    80: ["Averses", "🌦️"], 81: ["Averses", "🌧️"], 82: ["Fortes averses", "🌧️"],
+    85: ["Averses de neige", "🌨️"], 86: ["Averses de neige", "❄️"],
+    95: ["Orage", "⛈️"], 96: ["Orage et grêle", "⛈️"], 99: ["Orage et grêle", "⛈️"]
+  };
+  function infoCode(code, estJour) {
+    var c = CODES[code] || ["", "🌡️"];
+    if (estJour === 0 && (code === 0 || code === 1)) { return [c[0], "🌙"]; }
+    return c;
+  }
+
+  function obtenirCoordonnees(cb, ko) {
+    if (CONFIG.latitude !== null && CONFIG.longitude !== null) {
+      cb(CONFIG.latitude, CONFIG.longitude, CONFIG.ville);
+      return;
+    }
+    var cle = "panneau_geo_" + CONFIG.ville;
+    var cache = lireCache(cle);
+    if (cache) { cb(cache.lat, cache.lon, cache.nom); return; }
+    getJSON("https://geocoding-api.open-meteo.com/v1/search?count=1&language=fr&format=json&name=" +
+            encodeURIComponent(CONFIG.ville),
+      function (d) {
+        if (!d.results || !d.results.length) { ko("Ville introuvable : " + CONFIG.ville); return; }
+        var r = d.results[0];
+        var geo = { lat: r.latitude, lon: r.longitude, nom: r.name };
+        ecrireCache(cle, geo);
+        cb(geo.lat, geo.lon, geo.nom);
+      },
+      function () { ko("Météo indisponible"); });
+  }
+
+  var minuteurMeteo = null;
+  function planifierMeteo(delaiMs) {
+    if (minuteurMeteo) { clearTimeout(minuteurMeteo); }
+    minuteurMeteo = setTimeout(chargerMeteo, delaiMs);
+  }
+  function erreurMeteo(message) {
+    if (!$("temp").textContent) { $("desc").textContent = message || "Météo indisponible"; }
+    planifierMeteo(2 * 60000); // nouvel essai dans 2 minutes
+  }
+  function chargerMeteo() {
+    obtenirCoordonnees(function (lat, lon, nom) {
+      $("lieu").textContent = nom;
+      var url = "https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lon +
+        "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day" +
+        "&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,precipitation_probability_max" +
+        "&timezone=auto&forecast_days=5";
+      getJSON(url, function (d) {
+        try { afficherMeteo(d); planifierMeteo(CONFIG.meteoToutesLesMinutes * 60000); }
+        catch (e) { erreurMeteo(); }
+      }, function () { erreurMeteo(); });
+    }, erreurMeteo);
+  }
+
+  function afficherMeteo(d) {
+    var c = d.current, q = d.daily;
+    var info = infoCode(c.weather_code, c.is_day);
+    $("icone").textContent = info[1];
+    $("temp").textContent = Math.round(c.temperature_2m) + "°";
+    $("desc").textContent = info[0];
+    $("details").textContent = "Ressenti " + Math.round(c.apparent_temperature) + "°  ·  Vent " +
+      Math.round(c.wind_speed_10m) + " km/h  ·  Humidité " + Math.round(c.relative_humidity_2m) + " %";
+
+    $("soleil").innerHTML = "🌅 " + q.sunrise[0].slice(11, 16) + '<span class="sep">·</span>🌇 ' + q.sunset[0].slice(11, 16);
+    var h = new Date();
+    $("maj").textContent = "màj " + pad2(h.getHours()) + ":" + pad2(h.getMinutes());
+
+    var html = "";
+    for (var i = 1; i < q.time.length && i <= 4; i++) {
+      var p = q.time[i].split("-");
+      var jour = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10)).getDay();
+      var pluie = q.precipitation_probability_max ? q.precipitation_probability_max[i] : null;
+      html += '<div class="jour">' +
+                '<div class="nom">' + JOURS_COURTS[jour] + '</div>' +
+                '<div class="ic">' + infoCode(q.weather_code[i], 1)[1] + '</div>' +
+                '<div class="t">' + Math.round(q.temperature_2m_max[i]) + '°<span class="min">' +
+                  Math.round(q.temperature_2m_min[i]) + '°</span></div>' +
+                '<div class="pluie">' + (pluie !== null && pluie >= 30 ? "💧 " + pluie + " %" : "") + '</div>' +
+              '</div>';
+    }
+    $("previsions").innerHTML = html;
+  }
+
+  /* ---------- Photos ---------- */
+  var photos = [], indexPhoto = 0, coucheActive = 0;
+
+  function melanger(a) {
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  // Si la page est hébergée sur GitHub Pages, la liste des photos est trouvée toute seule.
+  function detecterGitHub() {
+    var m = window.location.hostname.match(/^([^.]+)\.github\.io$/i);
+    if (!m) { return null; }
+    var morceaux = window.location.pathname.split("/");
+    var depot = null;
+    for (var i = 0; i < morceaux.length; i++) {
+      if (morceaux[i] && morceaux[i].indexOf(".") === -1) { depot = morceaux[i]; break; }
+    }
+    return { user: m[1], repo: depot || (m[1] + ".github.io") };
+  }
+
+  function chargerListePhotos(cb) {
+    if (CONFIG.photos && CONFIG.photos.length) { cb(CONFIG.photos.slice()); return; }
+    var gh = detecterGitHub();
+    if (!gh) { cb([]); return; }
+    getJSON("https://api.github.com/repos/" + gh.user + "/" + gh.repo + "/contents/" + CONFIG.dossierPhotos,
+      function (liste) {
+        var res = [];
+        for (var i = 0; i < liste.length; i++) {
+          if (liste[i].type === "file" && /\.(jpe?g|png|gif)$/i.test(liste[i].name)) {
+            res.push(CONFIG.dossierPhotos + "/" + encodeURIComponent(liste[i].name));
+          }
+        }
+        cb(res);
+      },
+      function () { cb([]); });
+  }
+
+  function photoSuivante(forcer) {
+    if (!photos.length || (enPauseNuit() && forcer !== true)) { return; }
+    var url = photos[indexPhoto];
+    indexPhoto++;
+    if (indexPhoto >= photos.length) { indexPhoto = 0; melanger(photos); }
+    var img = new Image();
+    img.onload = function () {
+      var suivante = 1 - coucheActive;
+      var nouvelle = $("fond" + suivante), ancienne = $("fond" + coucheActive);
+      nouvelle.style.backgroundImage = "url('" + url + "')";
+      nouvelle.className = "fond visible";
+      ancienne.className = "fond";
+      coucheActive = suivante;
+      img.onload = null;
+      // libère la mémoire de l'ancienne photo une fois le fondu terminé
+      setTimeout(function () { if (ancienne.className === "fond") { ancienne.style.backgroundImage = "none"; } }, 2600);
+    };
+    img.src = url;
+  }
+
+  /* ---------- Rechargement périodique (seulement si le réseau répond) ---------- */
+  function rechargerSiPossible() {
+    var x = new XMLHttpRequest();
+    x.open("GET", window.location.pathname + "?ping=" + maintenant(), true);
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) { return; }
+      if (x.status >= 200 && x.status < 400) { window.location.reload(); }
+      else { setTimeout(rechargerSiPossible, 5 * 60000); }
+    };
+    x.send();
+  }
+
+  /* ---------- Démarrage ---------- */
+  majHorloge();
+  setInterval(majHorloge, 1000);
+  chargerMeteo();
+  chargerListePhotos(function (liste) {
+    photos = melanger(liste);
+    if (photos.length) {
+      photoSuivante(true);
+      setInterval(photoSuivante, CONFIG.dureePhoto * 1000);
+    }
+  });
+  setTimeout(rechargerSiPossible, CONFIG.rechargerToutesLesHeures * 3600000);
+})();
+</script>
+</body>
+</html>
