@@ -211,7 +211,8 @@ var CONFIG = {
     destinations: [
       { nom: "Roissy-CDG", latitude: 49.0097, longitude: 2.5479 },
       { nom: "Orly", latitude: 48.7286, longitude: 2.3597 },
-      { nom: "Gare de Lyon", latitude: 48.8443, longitude: 2.3743 }
+      { nom: "Gare de Lyon", latitude: 48.8443, longitude: 2.3743 },
+      { nom: "Le Tube", latitude: 48.879, longitude: 2.371 } // arrondi à ~100 m volontairement
     ],
     trajetsToutesLesMinutes: 15,
     carteToutesLesMinutes: 10
@@ -225,7 +226,7 @@ var CONFIG = {
 (function () {
   "use strict";
 
-  var VERSION = "10"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+  var VERSION = "11"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
 
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
