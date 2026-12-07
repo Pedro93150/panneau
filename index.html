@@ -66,10 +66,11 @@
   #details { font-size: 17px; opacity: 0.8; margin-top: 6px; }
   .ligne { font-size: 18px; opacity: 0.92; margin-top: 7px; }
   #ailleurs { font-size: 24px; font-weight: 300; margin-top: 14px; opacity: 0.92; }
+  #droite { text-align: right; }
   #infos { margin-top: 10px; }
   .puce {
-    display: table; font-size: 19px; margin-top: 8px; padding: 6px 13px;
-    background: rgba(0,0,0,0.30); border-radius: 12px;
+    display: table; font-size: 19px; margin: 8px 0 0 auto; padding: 6px 13px;
+    background: rgba(0,0,0,0.30); border-radius: 12px; text-align: left;
   }
   #previsions {
     display: -webkit-flex; display: flex;
@@ -87,7 +88,7 @@
   .jour .pluie { font-size: 13px; opacity: 0.75; margin-top: 2px; height: 16px; }
 
   #trafic {
-    position: absolute; top: 64px; right: 44px; width: 300px; display: none;
+    position: absolute; top: 64px; left: 44px; width: 300px; display: none;
     background: rgba(0,0,0,0.45); border-radius: 14px; overflow: hidden;
   }
   #carte { position: relative; width: 300px; height: 170px; overflow: hidden; background: #1b2333; }
@@ -130,12 +131,12 @@
   <div id="voile"></div>
 
   <div id="haut" class="ombre">
-    <div><div id="lieu"></div><div id="infos"></div></div>
-    <div><span id="soleil"></span><span id="maj"></span></div>
+    <div id="lieu"></div>
+    <div id="droite"><span id="soleil"></span><span id="maj"></span><div id="infos"></div></div>
   </div>
 
   <div id="bas" class="ombre">
-    <div>
+    <div id="gauche">
       <div id="horloge">--:--</div>
       <div id="date"></div>
       <div id="ailleurs"></div>
@@ -227,7 +228,7 @@ var CONFIG = {
 (function () {
   "use strict";
 
-  var VERSION = "12"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+  var VERSION = "13"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
 
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
@@ -648,9 +649,13 @@ var CONFIG = {
     var bloc = $("trafic");
     if (!CLE || bloc.style.display !== "block") { return; }
     var HMAX = 170, carte = $("carte");
-    var rTrafic = bloc.getBoundingClientRect(), rMeteo = $("meteo").getBoundingClientRect();
-    var chevauche = rMeteo.left < rTrafic.right && rMeteo.right > rTrafic.left;
-    var dispo = chevauche ? rMeteo.top - rTrafic.top - $("trajets").offsetHeight - 16 : HMAX;
+    var rTrafic = bloc.getBoundingClientRect(), voisins = ["meteo", "gauche"], dispo = HMAX;
+    for (var i = 0; i < voisins.length; i++) {
+      var r = $(voisins[i]).getBoundingClientRect();
+      if (r.left < rTrafic.right && r.right > rTrafic.left && r.height > 0) {
+        dispo = Math.min(dispo, r.top - rTrafic.top - $("trajets").offsetHeight - 16);
+      }
+    }
     var h = Math.max(0, Math.min(HMAX, Math.floor(dispo)));
     if (h < 70) { h = 0; } // trop petit pour être lisible : on garde seulement les trajets
     carte.style.height = h + "px";
