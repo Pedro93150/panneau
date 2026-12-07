@@ -91,6 +91,7 @@
     background: rgba(0,0,0,0.45); border-radius: 14px; overflow: hidden;
   }
   #carte { position: relative; width: 300px; height: 170px; overflow: hidden; background: #1b2333; }
+  #carteInterieur { position: absolute; left: 0; top: 0; width: 300px; height: 170px; }
   #carte img { position: absolute; width: 256px; height: 256px; }
   #carte .point {
     position: absolute; left: 150px; top: 85px; width: 8px; height: 8px; margin: -6px 0 0 -6px;
@@ -150,7 +151,7 @@
   </div>
 
   <div id="trafic">
-    <div id="carte"></div>
+    <div id="carte"><div id="carteInterieur"></div></div>
     <div id="trajets"></div>
   </div>
 
@@ -226,7 +227,7 @@ var CONFIG = {
 (function () {
   "use strict";
 
-  var VERSION = "11"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
+  var VERSION = "12"; // augmentée à chaque mise en ligne : l'iPad se met à jour tout seul
 
   var JOURS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
   var JOURS_COURTS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
@@ -275,6 +276,7 @@ var CONFIG = {
     majPluie();
     majVille2();
     majInfos();
+    ajusterTrafic();
   }
 
   /* ---------- Mode nuit ---------- */
@@ -390,6 +392,7 @@ var CONFIG = {
 
     donneesPluie = d.minutely_15 || null;
     majPluie();
+    ajusterTrafic();
   }
 
   /* ---------- Pluie dans l'heure (données par quart d'heure) ---------- */
@@ -560,7 +563,7 @@ var CONFIG = {
     var cx = (c.depart.longitude + 180) / 360 * n;
     var cy = (1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n;
     var gauche = cx - W / 2, haut = cy - H / 2;
-    var carte = $("carte"), tx, ty;
+    var carte = $("carteInterieur"), tx, ty;
     for (ty = Math.floor(haut / 256); ty <= Math.floor((haut + H - 1) / 256); ty++) {
       for (tx = Math.floor(gauche / 256); tx <= Math.floor((gauche + W - 1) / 256); tx++) {
         var l = Math.round(tx * 256 - gauche) + "px", t = Math.round(ty * 256 - haut) + "px";
@@ -637,7 +640,24 @@ var CONFIG = {
       html += '<div class="trajet"><span>🚗 ' + echapper(d[i].nom) + "</span>" + valeur + "</div>";
     }
     $("trajets").innerHTML = html;
+    ajusterTrafic();
   }
+
+  // Réduit la hauteur de la carte si elle risque de toucher la météo (écran plus petit, barre Safari…)
+  function ajusterTrafic() {
+    var bloc = $("trafic");
+    if (!CLE || bloc.style.display !== "block") { return; }
+    var HMAX = 170, carte = $("carte");
+    var rTrafic = bloc.getBoundingClientRect(), rMeteo = $("meteo").getBoundingClientRect();
+    var chevauche = rMeteo.left < rTrafic.right && rMeteo.right > rTrafic.left;
+    var dispo = chevauche ? rMeteo.top - rTrafic.top - $("trajets").offsetHeight - 16 : HMAX;
+    var h = Math.max(0, Math.min(HMAX, Math.floor(dispo)));
+    if (h < 70) { h = 0; } // trop petit pour être lisible : on garde seulement les trajets
+    carte.style.height = h + "px";
+    $("carteInterieur").style.top = (-Math.round((HMAX - h) / 2)) + "px";
+  }
+  window.addEventListener("resize", function () { setTimeout(ajusterTrafic, 300); }, false);
+  window.addEventListener("orientationchange", function () { setTimeout(ajusterTrafic, 500); }, false);
 
   /* ---------- Deuxième ville : heure et météo ---------- */
   var ville2 = null;
